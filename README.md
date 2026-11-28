@@ -3,15 +3,59 @@
 > **"Ask in your language. Hear only what's verified."**  
 > *अपनी भाषा में पूछें · केवल सत्यापित जानकारी सुनें*
 
-Yojana Sahayak is a voice-first assistant for Indian government welfare schemes. It answers from official scheme text, checks every sentence of its own answer, and speaks only the sentences that pass the check. If an answer cannot be verified, it says so instead of guessing.
+Yojana Sahayak is a voice-first assistant for Indian government welfare schemes. Users ask by voice or text in **Hindi** or **English**. The system retrieves curated scheme information, generates a short answer from it, checks every sentence of that answer with a Natural Language Inference (NLI) model, and speaks only answers whose sentences are all verified. If an answer cannot be verified, it says so instead of guessing.
 
 Built by **Akriti Sengar** and **Bhawna Rani** for the Gnani AI challenge.
 
-> Yojana Sahayak is an independent educational information assistant. It is not a government website or service. Scheme rules and eligibility can change, so always confirm details on the linked official source before applying.
-
 ## Why this exists
 
-A language model can sound confident and still be wrong. For welfare schemes, a wrong answer about who is eligible or how much is paid can cost someone a benefit. This project adds a verification step between the model and the user, so only answers that are supported by official text are read out.
+A language model can sound confident and still be wrong. For welfare schemes, a wrong answer about eligibility or payment can cost someone a benefit. This project adds a verification step between the model and the user, so only answers supported by the retrieved scheme text are read out.
+
+## Key features
+
+- **Voice-first, bilingual:** speak in Hindi, Hinglish or English using **Gnani Prisma v3.0** speech-to-text.
+- **Grounded retrieval (RAG):** multilingual semantic search over 20 schemes with `intfloat/multilingual-e5-base` embeddings and a FAISS index.
+- **Sentence-level NLI verification:** `mDeBERTa-v3` labels each answer sentence *Supported*, *Unsupported* or *Contradicted*.
+- **Verified-only audio:** an answer is spoken with **Gnani Timbre v2.5** (Nalini for Hindi, Kaveri for English) only if every sentence is Supported. Otherwise a safe fallback message is shown and spoken.
+- **Evidence panel:** retrieved excerpts, source URLs, groundedness score and a per-sentence audit.
+- **Streamlit UI:** light/dark mode, quick prompts, bilingual interface.
+
+## System architecture
+
+```
+flowchart TD
+    User(["Citizen (Voice / Text)"]) -->|Audio WAV or Text| UI["Streamlit Frontend (src/app.py)"]
+
+    subgraph Voice_In ["Voice Input"]
+        UI -->|WAV Audio| STT["Gnani Prisma v3.0 STT (src/voice.py)"]
+        STT -->|Transcribed Text + Lang| Pipeline["Orchestrator (src/pipeline.py)"]
+    end
+
+    UI -->|Text Query| Pipeline
+
+    subgraph RAG ["Retrieval Engine"]
+        Pipeline -->|Query| Retrieval["FAISS Search + E5 Embeddings (src/retrieve.py)"]
+        Retrieval -->|Scheme Passages| DB[("data/chunks.jsonl\nindex/faiss.index")]
+    end
+
+    subgraph Generation ["Grounded Generation"]
+        Retrieval -->|Evidence Chunks| Generator["Groq / Open-Weight LLM (src/generate.py)"]
+        Generator -->|Draft Answer Sentences| Verifier
+    end
+
+    subgraph Verification ["Verification Gate"]
+        Verifier["mDeBERTa-v3 NLI Verifier (src/verify.py)"]
+        DB -.->|Premises| Verifier
+        Verifier -->|Sentence Check:\nSupported / Unsupported / Contradicted| Decision{"All Sentences\nSupported?"}
+    end
+
+    Decision -->|Yes: Verified| Speak["Gnani Timbre v2.5 TTS (src/voice.py)"]
+    Decision -->|Partial / Refused| Fallback["Safe Fallback Message (Audio Suppressed)"]
+
+    Speak --> UI
+    Fallback --> UI
+    Verifier -->|Audit Evidence & Scores| UI
+```
 
 ## How it works
 
