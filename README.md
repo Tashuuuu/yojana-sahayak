@@ -22,7 +22,7 @@ A language model can sound confident and still be wrong. For welfare schemes, a 
 
 ## System architecture
 
-```
+```mermaid
 flowchart TD
     User(["Citizen (Voice / Text)"]) -->|Audio WAV or Text| UI["Streamlit Frontend (src/app.py)"]
 
